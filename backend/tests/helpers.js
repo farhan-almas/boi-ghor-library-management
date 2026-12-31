@@ -14,7 +14,7 @@ const DB = {
 
 async function freshDatabase(name) {
   if (!name.endsWith('_test')) throw new Error('Test databases must end in _test');
-  const conn = await mysql.createConnection({ ...DB, dateStrings: ['DATE'] });
+  const conn = await mysql.createConnection({ ...DB, allowPublicKeyRetrieval: true, dateStrings: ['DATE'] });
   await conn.query(`DROP DATABASE IF EXISTS ${name}`);
   await conn.query(`CREATE DATABASE ${name} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
   await conn.query(`USE ${name}`);

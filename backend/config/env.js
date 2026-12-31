@@ -15,7 +15,16 @@ if (process.env.SKIP_DOTENV !== 'true') { // tests set this so no local .env lea
 const env = process.env;
 const ssl = { minVersion: 'TLSv1.2' };
 
+// Newer mysql2 refuses MySQL 8's default password exchange over an unencrypted connection.
+// That is only relaxed for a database on this same computer; remote databases must use TLS.
+const onThisComputer = (host) => ['localhost', '127.0.0.1', '::1'].includes(host);
+const withLocalAllowance = (db) => (!db.ssl && onThisComputer(db.host) ? { ...db, allowPublicKeyRetrieval: true } : db);
+
 function databaseConfig() {
+  return withLocalAllowance(rawDatabaseConfig());
+}
+
+function rawDatabaseConfig() {
   if (isDemo) {
     for (const key of ['DEMO_DB_HOST', 'DEMO_DB_USER', 'DEMO_DB_NAME']) {
       if (!env[key]) throw new Error(`Demo mode needs ${key}`);
