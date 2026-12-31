@@ -1,4 +1,4 @@
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+import { API_BASE } from '../config';
 
 async function request(path, options = {}) {
   const token = localStorage.getItem('lp_token');
@@ -8,18 +8,26 @@ async function request(path, options = {}) {
     ...options.headers,
   };
 
-  const res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  } catch {
+    throw new Error('Cannot reach the library server. If it was idle, wait a minute and try again.');
+  }
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok) {
-    if (res.status === 413) {
-      throw new Error('Cover image is too large. Please choose an image under 2MB.');
-    }
-    if (res.status === 401 && token) {
+    if (res.status === 413) throw new Error('Cover image is too large. Please choose an image under 2MB.');
+    // An ended session (not a wrong password) signs the person out everywhere in the app.
+    if (res.status === 401 && token && !path.startsWith('/auth/')) {
       localStorage.removeItem('lp_token');
       localStorage.removeItem('lp_user');
+      window.dispatchEvent(new Event('lp:session-ended'));
     }
-    throw new Error(data.error || 'Something went wrong');
+    const error = new Error(data.error || 'Something went wrong');
+    error.code = data.code;
+    error.status = res.status;
+    throw error;
   }
   return data;
 }

@@ -18,6 +18,7 @@ const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const AdminLogin = lazy(() => import('./pages/AdminLogin'));
 const Wishlist = lazy(() => import('./pages/Wishlist'));
 const LegalPage = lazy(() => import('./pages/LegalPage'));
+const RequestBook = lazy(() => import('./pages/RequestBook'));
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -30,6 +31,15 @@ function AdminRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return null;
   if (!user || user.role !== 'admin') return <Navigate to="/" replace />;
+  return children;
+}
+
+// Teacher pages. The server enforces this too; this only keeps other roles from seeing an empty page.
+function TeacherRoute({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role !== 'teacher') return <Navigate to="/" replace />;
   return children;
 }
 
@@ -54,6 +64,7 @@ export default function App() {
       <Route path="/wishlist" element={<ProtectedRoute><Wishlist /></ProtectedRoute>} />
       <Route path="/checkout" element={<ProtectedRoute><Billing /></ProtectedRoute>} />
       <Route path="/notices" element={<ProtectedRoute><Notices /></ProtectedRoute>} />
+      <Route path="/request-book" element={<TeacherRoute><RequestBook /></TeacherRoute>} />
       <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
       <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
 

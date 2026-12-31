@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookMarked, CheckCircle2, Clock, Wallet, Search, BookOpen, Receipt } from 'lucide-react';
+import { BookMarked, CheckCircle2, Clock, Wallet, Search, BookOpen, Receipt, FilePlus2 } from 'lucide-react';
 import DashboardLayout from '../layouts/DashboardLayout';
 import TopNav from '../components/TopNav';
 import { StatCard, StatusBadge, BookCover, Loading, EmptyState } from '../components/Common';
 import { api } from '../services/api';
+import { formatDate } from '../utils/format';
 import { useAuth } from '../context/AuthContext';
 
 export default function Dashboard() {
@@ -26,6 +27,13 @@ export default function Dashboard() {
       <TopNav title={`Welcome back, ${user?.name?.split(' ')[0]}`} />
 
       {/* Stats */}
+      {user?.role === 'teacher' && (
+        <div className="card mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
+          <p className="text-sm text-gray-600">Teacher account: you can keep each book for <b className="text-gray-800">30 days</b>.</p>
+          <Link to="/request-book" className="btn-secondary gap-2"><FilePlus2 size={15} />Request a New Book</Link>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard icon={BookMarked} label="Books Currently Issued" value={stats.books_issued} color="brand" />
         <StatCard icon={CheckCircle2} label="Books Read" value={stats.books_read} color="emerald" />
@@ -56,7 +64,7 @@ export default function Dashboard() {
                       </div>
                       <div className="flex items-center justify-between mt-2">
                         <span className="text-[11px] text-gray-400">
-                          {b.due_date ? `Due ${new Date(b.due_date).toLocaleDateString()}` : ''}
+                          {b.due_date ? `Due ${formatDate(b.due_date)}` : ''}
                         </span>
                         <Link to={`/books/${b.book_id}`} className="text-[11px] font-semibold text-brand-600 hover:underline">
                           Continue →
@@ -117,7 +125,7 @@ export default function Dashboard() {
                 <div key={b.issue_id} className="flex items-center justify-between border-b border-gray-100 pb-3 last:border-0">
                   <div>
                     <p className="text-sm font-medium text-gray-800">{b.title}</p>
-                    <p className="text-xs text-gray-400">{new Date(b.due_date).toLocaleDateString()}</p>
+                    <p className="text-xs text-gray-400">{formatDate(b.due_date)}</p>
                   </div>
                   <StatusBadge status={b.display_status} />
                 </div>

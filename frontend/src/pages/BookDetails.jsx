@@ -4,6 +4,7 @@ import { Star, Heart, ArrowLeft, CheckCircle2, MapPin } from 'lucide-react';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { BookCover, Loading } from '../components/Common';
 import { api } from '../services/api';
+import { formatDate } from '../utils/format';
 
 export default function BookDetails() {
   const { id } = useParams();
@@ -24,7 +25,7 @@ export default function BookDetails() {
     setMessage(''); setError('');
     try {
       const res = await api.post('/issues', { book_id: book.book_id });
-      setMessage(`Issued! Due back on ${new Date(res.due_date).toLocaleDateString()}.`);
+      setMessage(`Issued! Due back on ${formatDate(res.due_date)} (${res.loan_days} days).`);
       load();
     } catch (e) {
       setError(e.message);
@@ -106,6 +107,7 @@ export default function BookDetails() {
               <Heart size={15} /> Add to Wishlist
             </button>
           </div>
+          {!book.is_issued && book.available_copies > 0 && <p className="mt-3 text-xs text-gray-500">Loan period: <span className="font-semibold text-gray-700">{book.loan_days} days</span> from the day you issue it.</p>}
           {reservation && <p className="mt-3 text-xs font-medium text-brand-700">{reservation.status === 'ready' ? 'A copy is ready for you.' : `Reservation queue position: ${reservation.queue_position}`}</p>}
         </div>
       </div>

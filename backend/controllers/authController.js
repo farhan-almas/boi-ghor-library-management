@@ -1,76 +1,86 @@
 const bcrypt = require('bcrypt');
-const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
-require('dotenv').config();
+const config = require('../config/env');
+const { HttpError, wrap } = require('../utils/http');
+const { text, email: validEmail, newPassword } = require('../utils/validate');
+const { isReservedEmail, teacherCodeMatches, issueToken, publicUser } = require('../utils/accounts');
+const { createCounter, TOO_MANY } = require('../middleware/rateLimit');
 
-const SECRET = process.env.JWT_SECRET || 'dev_secret_change_me';
+// Compared against when the email is unknown, so timing does not reveal which emails exist.
+const DUMMY_HASH = bcrypt.hashSync('no-such-account', 10);
+const loginCodeByAccount = createCounter({ max: 5 });
+const signupCodeByIp = createCounter({ max: 5 });
+const signupCodeGlobal = createCounter({ max: 50 });
 
-exports.register = async (req, res) => {
+// The role is chosen by the route, never by anything in the request body.
+async function createAccount(body, role) {
+  const name = text(body.name, 'Name', { min: 2, max: 100 });
+  const email = validEmail(body.email);
+  const password = newPassword(body.password);
+  const phone = text(body.phone, 'Phone', { max: 20, required: false });
+  const taken = () => new HttpError(409, 'Email already registered');
+
+  if (isReservedEmail(email)) throw taken();
+  const [[existing]] = await pool.query('SELECT user_id FROM users WHERE LOWER(email) = ?', [email]);
+  if (existing) throw taken();
   try {
-    const { name, email, password, phone } = req.body;
-    if (!name || !email || !password) {
-      return res.status(400).json({ error: 'name, email and password are required' });
-    }
-
-    const [existing] = await pool.query('SELECT user_id FROM users WHERE email = ?', [email]);
-    if (existing.length > 0) {
-      return res.status(409).json({ error: 'Email already registered' });
-    }
-
-    const hashed = await bcrypt.hash(password, 10);
     const [result] = await pool.query(
       'INSERT INTO users (name, email, password, phone, role) VALUES (?, ?, ?, ?, ?)',
-      [name, email, hashed, phone || null, 'student']
+      [name, email, await bcrypt.hash(password, 10), phone, role]
     );
-
-    const user = { user_id: result.insertId, name, email, role: 'student' };
-    const token = jwt.sign(user, SECRET, { expiresIn: '7d' });
-    res.status(201).json({ token, user });
+    const user = { user_id: result.insertId, name, email, role, token_version: 0 };
+    return { token: issueToken(user), user: publicUser(user) };
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Registration failed' });
+    if (err.code === 'ER_DUP_ENTRY') throw taken();
+    throw err;
   }
-};
+}
 
-exports.login = async (req, res) => {
-  try {
-    const email = String(req.body.email || '').trim().toLowerCase();
-    const password = String(req.body.password || '');
-    if (!email || !password) {
-      return res.status(400).json({ error: 'email and password are required' });
-    }
+exports.register = wrap(async (req, res) => {
+  res.status(201).json(await createAccount(req.body, 'student'));
+});
 
-    const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [email]);
-    if (rows.length === 0) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
+exports.registerTeacher = wrap(async (req, res) => {
+  if (!config.teacherCode) throw new HttpError(403, 'Teacher registration is not switched on yet. Please contact the library.');
+  const code = String(req.body.teacher_code || '').trim();
+  if (!code) throw new HttpError(400, 'Enter the teacher verification code');
+  if (!signupCodeByIp.take(req.ip) || !signupCodeGlobal.take('all')) throw new HttpError(429, TOO_MANY);
+  if (!teacherCodeMatches(code)) throw new HttpError(403, 'Incorrect teacher verification code');
+  signupCodeByIp.refund(req.ip);
+  signupCodeGlobal.refund('all');
+  res.status(201).json(await createAccount(req.body, 'teacher'));
+});
 
-    const dbUser = rows[0];
-    const match = await bcrypt.compare(password, dbUser.password);
-    if (!match) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
+exports.login = wrap(async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  if (!email || !password) throw new HttpError(400, 'Email and password are required');
 
-    const user = {
-      user_id: dbUser.user_id,
-      name: dbUser.name,
-      email: dbUser.email,
-      role: dbUser.role,
-    };
-    const token = jwt.sign(user, SECRET, { expiresIn: '7d' });
-    res.json({ token, user });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Login failed' });
+  const [rows] = await pool.query(
+    'SELECT user_id, name, email, password, role, is_active, token_version FROM users WHERE LOWER(email) = ? ORDER BY user_id',
+    [email]
+  );
+  let user;
+  for (const row of rows) {
+    if (await bcrypt.compare(password, row.password)) { user = row; break; }
   }
-};
+  if (!rows.length) await bcrypt.compare(password, DUMMY_HASH);
+  if (!user) throw new HttpError(401, 'Invalid email or password');
+  if (!user.is_active) throw new HttpError(403, 'This account has been deactivated. Please contact the library.');
 
-exports.forgotPassword = async (req, res) => {
-  // Simulated flow for course-project purposes (no real email dispatch).
-  const { email } = req.body;
-  const [rows] = await pool.query('SELECT user_id FROM users WHERE email = ?', [email]);
-  if (rows.length === 0) {
-    return res.status(404).json({ error: 'No account found with that email' });
+  if (user.role === 'teacher') {
+    if (!config.teacherCode) throw new HttpError(403, 'Teacher sign-in is not switched on yet. Please contact the library.');
+    const code = String(req.body.teacher_code || '').trim();
+    if (!code) throw new HttpError(401, 'Enter your teacher verification code', { code: 'TEACHER_CODE_REQUIRED' });
+    if (!loginCodeByAccount.take(user.user_id)) throw new HttpError(429, TOO_MANY);
+    if (!teacherCodeMatches(code)) throw new HttpError(401, 'Incorrect teacher verification code', { code: 'TEACHER_CODE_REQUIRED' });
+    loginCodeByAccount.refund(user.user_id);
   }
-  res.json({ message: 'Password reset instructions have been simulated for this demo account.' });
-};
+  res.json({ token: issueToken(user), user: publicUser(user) });
+});
+
+// Email delivery is simulated. The reply is identical whether or not the account exists.
+exports.forgotPassword = wrap(async (req, res) => {
+  validEmail(req.body.email);
+  res.json({ message: 'If that email has an account, reset instructions have been simulated. To get back in, contact the library administrator.' });
+});

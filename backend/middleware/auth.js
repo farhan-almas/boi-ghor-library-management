@@ -1,26 +1,41 @@
 const jwt = require('jsonwebtoken');
-require('dotenv').config();
+const config = require('../config/env');
+const pool = require('../config/db');
+const { wrap, HttpError } = require('../utils/http');
+const { effectiveRole, teacherCodeStamp } = require('../utils/accounts');
 
-function authenticate(req, res, next) {
+const expired = () => new HttpError(401, 'Your session has ended. Please sign in again.');
+
+// The token only says who you are. Role and account status are re-read on every request.
+const authenticate = wrap(async (req, res, next) => {
   const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'No token provided' });
-  }
-  const token = header.split(' ')[1];
+  if (!header || !header.startsWith('Bearer ')) throw new HttpError(401, 'Please sign in');
+
+  let payload;
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'dev_secret_change_me');
-    req.user = decoded; // { user_id, role, name, email }
-    next();
-  } catch (err) {
-    return res.status(401).json({ error: 'Invalid or expired token' });
+    payload = jwt.verify(header.slice(7), config.jwtSecret, { algorithms: ['HS256'] });
+  } catch {
+    throw expired();
   }
-}
+  if (payload.env !== config.mode) throw expired();
 
-function requireAdmin(req, res, next) {
-  if (req.user?.role !== 'admin') {
-    return res.status(403).json({ error: 'Admin access required' });
-  }
+  const [[user]] = await pool.query(
+    'SELECT user_id, name, email, phone, role, is_active, token_version FROM users WHERE user_id = ?',
+    [payload.user_id]
+  );
+  if (!user || !user.is_active || user.token_version !== payload.tv) throw expired();
+  if (user.role === 'teacher' && (!config.teacherCode || payload.tc !== teacherCodeStamp())) throw expired();
+
+  req.user = { user_id: user.user_id, name: user.name, email: user.email, role: effectiveRole(user) };
   next();
-}
+});
 
-module.exports = { authenticate, requireAdmin };
+const requireRole = (role, message) => (req, res, next) => {
+  if (req.user?.role !== role) return res.status(403).json({ error: message });
+  next();
+};
+
+const requireAdmin = requireRole('admin', 'Admin access required');
+const requireTeacher = requireRole('teacher', 'Teacher access required');
+
+module.exports = { authenticate, requireAdmin, requireTeacher };

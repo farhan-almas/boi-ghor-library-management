@@ -1,6 +1,11 @@
 -- ============================================================
 -- LULL PATHAGAR — Online Library Management System
--- Database Schema + Sample Data
+-- Original database schema + sample catalogue.
+--
+-- Teacher accounts, book requests, notifications and the other newer tables are added by the
+-- migrations in backend/db/migrations. After importing this file, run from the backend folder:
+--     npm run migrate
+-- (A completely empty database can skip this file: "npm run migrate" creates every table.)
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS boi_ghor_db
@@ -255,29 +260,8 @@ INSERT INTO books (title, isbn, author_id, department_id, publisher, publication
 ('Linear Algebra and Its Applications', '9780321982384', 2, 3, 'Pearson', 2015, 'Core linear algebra concepts.', 3, 1, 4.3, '#a855f7'),
 ('Discrete Mathematics and Its Applications', '9780073383095', 2, 3, 'McGraw-Hill', 2011, 'Discrete math for computer science.', 4, 3, 4.4, '#a855f7');
 
-INSERT INTO users (name, email, password, phone, role) VALUES
--- Demo password for both seeded users is "password". Change these credentials before deployment.
-('Farhan Almas Sharif', 'farhan.almas.sharif@gmail.com', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', '01700000000', 'student'),
-('Admin User', 'admin@lullpathagar.edu', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', '01800000000', 'admin');
-
-INSERT INTO issued_books (user_id, book_id, issue_date, due_date, return_date, status, fine_amount) VALUES
-(1, 1, '2026-08-01', '2026-08-15', NULL, 'active', 0.00),
-(1, 9, '2026-08-05', '2026-08-19', NULL, 'active', 0.00),
-(1, 2, '2026-07-01', '2026-07-15', '2026-07-14', 'returned', 0.00),
-(1, 21, '2026-07-20', '2026-08-03', NULL, 'overdue', 190.00);
-
-INSERT INTO reading_history (user_id, book_id, start_date, completion_date, reading_status, progress_percent) VALUES
-(1, 2, '2026-07-01', '2026-07-14', 'completed', 100),
-(1, 17, '2026-06-01', '2026-06-20', 'completed', 100),
-(1, 22, '2026-05-10', '2026-05-25', 'completed', 100),
-(1, 1, '2026-08-01', NULL, 'reading', 45),
-(1, 9, '2026-08-05', NULL, 'reading', 20);
-
-INSERT INTO wishlist (user_id, book_id) VALUES
-(1, 6), (1, 24), (1, 27);
-
-INSERT INTO billing (user_id, issue_id, amount, payment_status, payment_date, reason) VALUES
-(1, 4, 190.00, 'unpaid', NULL, 'Overdue fine — Sapiens: A Brief History of Humankind');
+-- Sample members, loans and fines are not included: they contained a real person's email and a shared
+-- demo password. Use the demo database (npm run seed:demo) for sample accounts and activity.
 
 INSERT INTO notices (title, description, category, is_active) VALUES
 ('Library Closed for Eid Holiday', 'The library will remain closed from the 10th to the 13th for the holiday.', 'important', TRUE),

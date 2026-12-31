@@ -1,23 +1,9 @@
 import { NavLink } from 'react-router-dom';
-import {
-  LayoutGrid, Library, Compass, BookMarked, BarChart3,
-  Receipt, Bell, Settings, LogOut, BookOpen, ChevronLeft, Heart, ShieldCheck,
-} from 'lucide-react';
+import { LogOut, ChevronLeft, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useState } from 'react';
-
-const links = [
-  { to: '/', label: 'My Library', icon: LayoutGrid, end: true },
-  { to: '/books', label: 'Books Department', icon: Library },
-  { to: '/books?mode=locator', label: 'Find in Library', icon: BookOpen },
-  { to: '/explore', label: 'Explore', icon: Compass },
-  { to: '/issued', label: 'Issued Books', icon: BookMarked },
-  { to: '/analytics', label: 'Analytics', icon: BarChart3 },
-  { to: '/billing', label: 'Billing', icon: Receipt },
-  { to: '/wishlist', label: 'Wishlist', icon: Heart },
-  { to: '/notices', label: 'Notices', icon: Bell },
-  { to: '/settings', label: 'Settings', icon: Settings },
-];
+import { linksFor } from './navLinks';
+import { IS_DEMO } from '../config';
 
 export default function Sidebar() {
   const { user, logout } = useAuth();
@@ -25,7 +11,7 @@ export default function Sidebar() {
 
   return (
     <aside
-      className={`hidden md:flex flex-col justify-between bg-white border-r border-slate-200 h-screen sticky top-0 transition-all ${
+      className={`hidden md:flex flex-col justify-between bg-white border-r border-slate-200 ${IS_DEMO ? 'top-[30px] h-[calc(100vh-30px)]' : 'top-0 h-screen'} sticky transition-all ${
         collapsed ? 'w-20' : 'w-64'
       }`}
     >
@@ -52,7 +38,7 @@ export default function Sidebar() {
         </div>
 
         <nav className="px-3 mt-2 space-y-1">
-          {links.map(({ to, label, icon: Icon, end }) => (
+          {linksFor(user?.role).map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
